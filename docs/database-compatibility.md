@@ -122,6 +122,26 @@ mvn verify -Pintegration-tests -Dtest=MySQL*
 
 ## Upgrade Path
 
+### Upgrading to 1.3.12
+
+Startup validation of the field-encryption chain is now enabled by default, along with fixes for soft-delete dialect detection and `delete(entity)` on detached entities. See the Changelog for details.
+
+Key changes:
+- `@Encrypt` fields must also carry `@Convert(converter = EncryptConverter.class)` — startup is aborted otherwise (`myjpa-plus.encrypt.fail-on-wiring-error=false` degrades this to an ERROR log)
+- When encrypted fields are used, a missing or invalid key aborts startup; set `myjpa-plus.encrypt.validate-on-startup=false` to skip (e.g. test contexts without a key)
+- Encrypted columns must be nullable and at least 43 characters wide (`varchar(128)` or wider recommended)
+- Legacy plaintext empty strings no longer crash entity reads (returned as-is)
+
+### Upgrading from 1.3.1 to 1.3.11
+
+See [MIGRATION.md](https://github.com/zsubera/myjpa-plus/blob/main/MIGRATION.md) for the full migration guide.
+
+Key changes:
+- `asDto()` removed — the projection target type is now passed to `find(resultType, ...)`
+- `findAll(spec)` no longer supports projection mode; use `find(Tuple.class, spec)` or `find(Dto.class, spec)`
+- `MyJpaTemplate.find(Class, QuerySpec)` now returns `List<Tuple>`
+- Legacy code generation module removed (moved to the `myjpa-plus-maven-plugin` project)
+
 ### Upgrading from 1.3.0 to 1.3.1
 
 See [MIGRATION.md](https://github.com/zsubera/myjpa-plus/blob/main/MIGRATION.md) for the full migration guide.

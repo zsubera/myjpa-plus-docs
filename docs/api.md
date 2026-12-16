@@ -46,6 +46,8 @@ Core class for building type-safe queries. Implements `Specification<T>`.
 | `in(field, collection)` | IN (Collection) | `.in(User::getStatus, List.of("A", "B"))` |
 | `notIn(field, values...)` | NOT IN | `.notIn(User::getStatus, "C", "D")` |
 | `notIn(field, collection)` | NOT IN (Collection) | `.notIn(User::getStatus, List.of("C", "D"))` |
+| `inInts(field, values...)` | Typed int IN (v1.3.12+); avoids varargs overload ambiguity | `.inInts(SysMenu::getType, 0, 1)` |
+| `notInInts(field, values...)` | Typed int NOT IN (v1.3.12+) | `.notInInts(SysMenu::getType, 2, 3)` |
 | `isNull(field)` | IS NULL | `.isNull(User::getDeletedAt)` |
 | `isNotNull(field)` | IS NOT NULL | `.isNotNull(User::getEmail)` |
 | `isEmpty(field)` | IS EMPTY (collection) | `.isEmpty(User::getRoles)` |
@@ -296,13 +298,12 @@ Common Table Expression builder.
 
 ## QuerySpec Projection Methods
 
-Projection queries are built on `QuerySpec` and executed via `MyJpaTemplate`.
+Projection queries are built on `QuerySpec` and executed via `find(resultType, ...)` (`asDto()` was removed in 1.3.11 — the target type is now the `resultType` parameter).
 
 | Method | Description |
 |--------|-------------|
 | `select(fields...)` | Add projection fields (varargs `SFunction`) |
 | `selectAs(field, alias)` | Add projection field with custom column alias |
-| `asDto(dtoClass)` | Set DTO class for constructor projection |
 | `isProjectionMode()` | Returns true if select() fields are configured |
 
 ### QuerySpec Aggregate Helpers (static)
@@ -316,12 +317,46 @@ Projection queries are built on `QuerySpec` and executed via `MyJpaTemplate`.
 | `QuerySpec.max(field)` | `MAX(field)` aggregate expression |
 | `QuerySpec.min(field)` | `MIN(field)` aggregate expression |
 
-### MyJpaTemplate Projection Methods
+### Projection Execution Methods
 
 | Method | Description |
 |--------|-------------|
-| `find(entityClass, QuerySpec)` | Execute projection query — returns `List<Tuple>` or `List<Dto>` if `asDto()` set |
-| `projectionPage(entityClass, QuerySpec, Pageable)` | Paginated projection — returns `Page<Tuple>` |
+| `MyJpaRepository.find(resultType, Consumer<QuerySpec<T>>)` | Typed projection: `Tuple.class`, DTO/Record class, or the entity class (no cast) |
+| `MyJpaTemplate.find(entityClass, QuerySpec)` | Execute projection query — returns `List<Tuple>` (since 1.3.11) |
+| `MyJpaTemplate.find(entityClass, resultType, QuerySpec)` | Execute projection query — returns `List<R>` (Tuple or DTO) |
+| `MyJpaTemplate.projectionPage(entityClass, QuerySpec, Pageable)` | Paginated projection — returns `Page<Tuple>` |
+
+:::warning
+Projection-mode specs are rejected by `findAll(...)` and `findOne(...)` (UnsupportedOperationException) — route them through `find(...)`.
+:::
+
+## GraphPath\<R, E\>
+
+Type-safe relation path (v1.3.12+). `ConditionBuilder.where(GraphPath, Object)` / `whereLike(GraphPath, String)` turn every segment except the last into an INNER JOIN and use the last segment as the condition field.
+
+| Method | Description |
+|--------|-------------|
+| `GraphPath.of(rootClass)` | Static factory: root entity type |
+| `then(SFunction<E, X>)` | Append a single-valued attribute or the final field |
+| `then(SFunction<E, ? extends Collection<N>>, Class<N>)` | Append a collection attribute with explicit element type (required to keep chaining) |
+| `thenAll(SFunction...)` | Append multiple levels in one call |
+| `rootType()` | Root entity class |
+| `currentType()` | Java type of the current (last appended) segment |
+| `segments()` | Attribute names of all segments |
+| `attributePath()` | Dot-joined path string |
+| `isEmpty()` | `true` when no segment has been appended |
+
+```java
+// JOIN role_menus ... WHERE role_menus.name = 'Dashboard'
+GraphPath<SysRole, String> namePath = GraphPath.of(SysRole.class)
+    .then(SysRole::getRoleMenus, SysRoleMenu.class)
+    .then(SysRoleMenu::getName);
+s.where(namePath, "Dashboard");
+
+// Single-segment path: no JOIN, condition directly on the root
+GraphPath<SysUser, String> emailPath = GraphPath.of(SysUser.class).then(SysUser::getEmail);
+s.where(emailPath, "a@b.com");
+```
 
 ## MyJpaTemplate
 
@@ -333,6 +368,7 @@ Convenience template for common operations. Auto-configured Spring bean.
 |--------|-------------|
 | `findById(class, id)` | Find entity by ID (soft-delete aware) |
 | `findOne(class, spec)` | Find single entity |
+| `findOne(class, spec, entityGraph)` | Find one with EntityGraph (eager associations) (v1.3.12+) |
 | `findOne(class, consumer)` | Lambda convenience |
 | `count(class, spec)` | Count entities |
 | `count(class, consumer)` | Lambda convenience |
@@ -466,6 +502,13 @@ try {
 
 Base repository interface. Extends `JpaRepository<T, ID>` and `JpaSpecificationExecutor<T>`.
 
+### Constructors (`DefaultMyJpaRepository`)
+
+| Constructor | Description |
+|-------------|-------------|
+| `DefaultMyJpaRepository(JpaEntityInformation<T, ?>, EntityManager)` | Standard constructor |
+| `DefaultMyJpaRepository(Class<T> entityClass, EntityManager entityManager)` | Convenience constructor; builds `JpaEntityInformation` internally (v1.3.12+) |
+
 ### Query Methods (Lambda Convenience)
 
 | Method | Description |
@@ -544,6 +587,13 @@ JPA EntityGraph builder helper for eager loading strategies.
 | `buildGraph(em)` | Build JPA EntityGraph |
 | `toHints(em)` | Convert to query hints Map |
 | `apply(query, em)` | Apply to TypedQuery |
+| `add(SFunction<T, R> attribute)` | Add an attribute via method reference (v1.3.12+) |
+| `addAllFields(SFunction<T, R>... attributes)` | Add multiple attributes via method references; clears the `nestAfter` cursor (v1.3.12+) |
+| `nest(SFunction<T, ?> parent, String attrPath)` | Nest a child path under a lambda-specified parent association (v1.3.12+) |
+| `nestAfter(String attributeName)` | Continue drilling down from the last added/nested path (v1.3.12+) |
+| `nestField(SFunction<R, ?> attribute)` | Deprecated — use `nestAfter(String)` |
+| `add(GraphPath<T, E> path)` | Add a type-safe relation path (v1.3.12+) |
+| `requireAssociation(SFunction<T, R> attribute)` | Fail fast unless the attribute is a loadable association (v1.3.12+) |
 
 ## SoftDeleteHelper
 
@@ -620,8 +670,9 @@ Marker annotation for AES-GCM field-level encryption. No attributes.
 
 - **Target**: `FIELD`
 - **Retention**: `RUNTIME`
-- **Requires**: `EncryptConverter` (auto-configured)
+- **Requires**: `@Convert(converter = EncryptConverter.class)` on the same field — the marker alone does **not** enable conversion; since v1.3.12 a missing `@Convert` aborts startup (`myjpa-plus.encrypt.fail-on-wiring-error`)
 - **Field type**: `String` only
+- **Column**: nullable, width >= 43 (`varchar(128)` or wider recommended) — ciphertext `v1:Base64(iv+ciphertext)` is at least 43 characters
 
 ## @Mask
 
@@ -888,12 +939,15 @@ Transparent AES/GCM encryption converter. Key from `MYJPA_ENCRYPT_KEY` env var o
 | `reEncrypt(String)` | Re-encrypt with current key (for key rotation) |
 | `clearCaches()` | Clear key caches and cipher pool |
 | `warmUpKeyCache()` | Async key warmup |
-| `warmUpKeyCacheSync()` | Sync key warmup |
+| `warmUpKeyCacheSync()` | Sync key warmup; never throws — must not be used for fail-fast checks |
+| `verifyEncryptionReady()` | Fail-fast check: key presence/length + encrypt-decrypt round-trip probe (v1.3.12+) |
 | `refreshKeyVersion()` | Force key version refresh |
 | `validateKeyConfiguration()` | Validate key at startup |
 | `setPbkdf2Iterations(int)` | Configure PBKDF2 iterations |
 | `setSkipSaltCheck(boolean)` | Dev-mode salt skip |
 | `shutdownWarmUpExecutor()` | Cleanup |
+
+Constants: `MIN_CIPHERTEXT_LENGTH` = 43 (minimum ciphertext length); `requiredColumnLength(int plaintextBytes)` estimates the ciphertext column width as `3 + 4 * ceil((plaintextBytes + 28) / 3)` (v1.3.12+).
 
 ## QueryMetricsCollector
 

@@ -118,7 +118,8 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - OR/NOT groups with Consumer pattern
 - Multi-field search with multiLike
 - Case-insensitive queries
-- Collection operations (isEmpty, isNotEmpty)
+- Collection operations (isEmpty, isNotEmpty, inInts/notInInts)
+- Type-safe relation paths with GraphPath (auto JOIN, v1.3.12+)
 - GROUP BY and HAVING support
 - Database function calls
 
@@ -142,10 +143,11 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - SQL preview for debugging
 
 ### Projection Queries
-- QuerySpec.select() / selectAs() / asDto() for field selection
+- QuerySpec.select() / selectAs() for field selection
+- Typed results via find(resultType, ...) — Tuple, DTO/Record, or entity (since 1.3.11)
 - Aggregate functions (count/sum/avg/max/min)
 - DTO constructor projection with name-based matching
-- JOIN and pagination support
+- JOIN and pagination support (projectionPage for Tuple pages)
 
 ### Soft Delete
 - @SoftDelete with Boolean, Integer, Enum, String types
@@ -159,6 +161,7 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - Transparent JPA AttributeConverter
 - Multi-version key rotation
 - Salt management for production
+- Startup fail-fast validation (key/round-trip probe, @Convert wiring, column width checks; v1.3.12+)
 
 ### Field Masking (@Mask)
 - PHONE, EMAIL, ID_CARD, NAME, BANK_CARD, ADDRESS, LICENSE_PLATE

@@ -46,6 +46,8 @@ title: API 参考
 | `in(field, collection)` | IN（集合） | `.in(User::getStatus, List.of("A", "B"))` |
 | `notIn(field, values...)` | NOT IN | `.notIn(User::getStatus, "C", "D")` |
 | `notIn(field, collection)` | NOT IN（集合） | `.notIn(User::getStatus, List.of("C", "D"))` |
+| `inInts(field, values...)` | 整型 IN（v1.3.12+），规避可变参数重载歧义 | `.inInts(SysMenu::getType, 0, 1)` |
+| `notInInts(field, values...)` | 整型 NOT IN（v1.3.12+） | `.notInInts(SysMenu::getType, 2, 3)` |
 | `isNull(field)` | IS NULL | `.isNull(User::getDeletedAt)` |
 | `isNotNull(field)` | IS NOT NULL | `.isNotNull(User::getEmail)` |
 | `isEmpty(field)` | IS EMPTY（集合） | `.isEmpty(User::getRoles)` |
@@ -295,13 +297,12 @@ UPSERT 操作构建器。支持 PostgreSQL、MySQL、Oracle、SQL Server。
 
 ## QuerySpec 投影方法
 
-投影查询基于 `QuerySpec` 构建，通过 `MyJpaTemplate` 执行。
+投影查询基于 `QuerySpec` 构建，通过 `find(resultType, ...)` 执行（`asDto()` 已在 1.3.11 删除 —— 目标类型现在由 `resultType` 参数指定）。
 
 | 方法 | 说明 |
 |------|------|
 | `select(fields...)` | 添加投影字段（varargs `SFunction`） |
 | `selectAs(field, alias)` | 添加投影字段并指定自定义列别名 |
-| `asDto(dtoClass)` | 设置 DTO 类用于构造函数投影 |
 | `isProjectionMode()` | 是否已配置 select() 字段 |
 
 ### QuerySpec 聚合辅助方法（静态）
@@ -315,12 +316,46 @@ UPSERT 操作构建器。支持 PostgreSQL、MySQL、Oracle、SQL Server。
 | `QuerySpec.max(field)` | `MAX(field)` 聚合表达式 |
 | `QuerySpec.min(field)` | `MIN(field)` 聚合表达式 |
 
-### MyJpaTemplate 投影方法
+### 投影执行方法
 
 | 方法 | 说明 |
 |------|------|
-| `find(entityClass, QuerySpec)` | 执行投影查询 — 返回 `List<Tuple>` 或设置了 `asDto()` 时返回 `List<Dto>` |
-| `projectionPage(entityClass, QuerySpec, Pageable)` | 分页投影 — 返回 `Page<Tuple>` |
+| `MyJpaRepository.find(resultType, Consumer<QuerySpec<T>>)` | 类型化投影：`Tuple.class`、DTO/Record 类或实体类本身（无需强转） |
+| `MyJpaTemplate.find(entityClass, QuerySpec)` | 执行投影查询 — 返回 `List<Tuple>`（1.3.11+） |
+| `MyJpaTemplate.find(entityClass, resultType, QuerySpec)` | 执行投影查询 — 返回 `List<R>`（Tuple 或 DTO） |
+| `MyJpaTemplate.projectionPage(entityClass, QuerySpec, Pageable)` | 分页投影 — 返回 `Page<Tuple>` |
+
+:::warning
+投影模式的 spec 会被 `findAll(...)` / `findOne(...)` 拒绝（UnsupportedOperationException）——请改用 `find(...)`。
+:::
+
+## GraphPath\<R, E\>
+
+类型安全关联路径（v1.3.12+）。`ConditionBuilder.where(GraphPath, Object)` / `whereLike(GraphPath, String)` 把除最后一段外的每一段转为 INNER JOIN，最后一段作为条件字段。
+
+| 方法 | 说明 |
+|------|------|
+| `GraphPath.of(rootClass)` | 静态工厂：根实体类型 |
+| `then(SFunction<E, X>)` | 追加单值属性或最终字段 |
+| `then(SFunction<E, ? extends Collection<N>>, Class<N>)` | 追加集合属性并显式声明元素类型（保持后续链式推导） |
+| `thenAll(SFunction...)` | 一次追加多层 |
+| `currentType()` | 当前（最后一段）的 Java 类型 |
+| `rootType()` | 根实体类型 |
+| `segments()` | 所有段的属性名列表 |
+| `attributePath()` | 点号连接的路径字符串 |
+| `isEmpty()` | 未追加任何段时为 `true` |
+
+```java
+// JOIN role_menus ... WHERE role_menus.name = '仪表盘'
+GraphPath<SysRole, String> namePath = GraphPath.of(SysRole.class)
+    .then(SysRole::getRoleMenus, SysRoleMenu.class)
+    .then(SysRoleMenu::getName);
+s.where(namePath, "仪表盘");
+
+// 单段路径：不产生 JOIN，条件直接挂在根实体上
+GraphPath<SysUser, String> emailPath = GraphPath.of(SysUser.class).then(SysUser::getEmail);
+s.where(emailPath, "a@b.com");
+```
 
 ## MyJpaTemplate
 
@@ -332,6 +367,7 @@ UPSERT 操作构建器。支持 PostgreSQL、MySQL、Oracle、SQL Server。
 |------|------|
 | `findById(class, id)` | 根据 ID 查找实体（软删除感知） |
 | `findOne(class, spec)` | 查找单个实体 |
+| `findOne(class, spec, entityGraph)` | 带 EntityGraph 查找单个实体（急加载关联，v1.3.12+） |
 | `findOne(class, consumer)` | Lambda 便利方法 |
 | `count(class, spec)` | 统计实体数量 |
 | `count(class, consumer)` | Lambda 便利方法 |
@@ -465,6 +501,13 @@ try {
 
 基础仓库接口。继承 `JpaRepository<T, ID>` 和 `JpaSpecificationExecutor<T>`。
 
+### 构造器（`DefaultMyJpaRepository`）
+
+| 构造器 | 说明 |
+|--------|------|
+| `DefaultMyJpaRepository(JpaEntityInformation<T, ?>, EntityManager)` | 标准构造器 |
+| `DefaultMyJpaRepository(Class<T> entityClass, EntityManager entityManager)` | 便捷构造器：内部自动解析 `JpaEntityInformation`（v1.3.12+） |
+
 ### 查询方法（Lambda 便利）
 
 | 方法 | 说明 |
@@ -543,6 +586,13 @@ JPA EntityGraph 构建辅助器，用于急切加载策略。
 | `buildGraph(em)` | 构建 JPA EntityGraph |
 | `toHints(em)` | 转换为查询提示 Map |
 | `apply(query, em)` | 应用到 TypedQuery |
+| `add(SFunction<T, R> attribute)` | 用方法引用添加属性（v1.3.12+） |
+| `addAllFields(SFunction<T, R>... attributes)` | 用方法引用批量添加属性；会清空 `nestAfter` 游标（v1.3.12+） |
+| `nest(SFunction<T, ?> parent, String attrPath)` | 父关联用 Lambda 指定、子路径用属性名嵌套（v1.3.12+） |
+| `nestAfter(String attributeName)` | 从上一次添加/嵌套的路径继续下钻（v1.3.12+） |
+| `nestField(SFunction<R, ?> attribute)` | 已弃用 —— 请使用 `nestAfter(String)` |
+| `add(GraphPath<T, E> path)` | 添加类型安全关联路径（v1.3.12+） |
+| `requireAssociation(SFunction<T, R> attribute)` | 快速失败：属性不是可加载关联时抛异常（v1.3.12+） |
 
 ## SoftDeleteHelper
 
@@ -619,8 +669,9 @@ AES-GCM 字段级加密的标记注解。无属性。
 
 - **Target**: `FIELD`
 - **Retention**: `RUNTIME`
-- **Requires**: `EncryptConverter`（自动配置）
+- **Requires**: 同一字段必须标注 `@Convert(converter = EncryptConverter.class)` —— 该注解本身**不启用转换器**；自 v1.3.12 起缺少 `@Convert` 会阻止启动（`myjpa-plus.encrypt.fail-on-wiring-error`）
 - **Field type**: `String` only
+- **Column**: 必须可空、宽度 ≥ 43（建议 `varchar(128)` 以上），密文 `v1:Base64(iv+ciphertext)` 最短 43 字符
 
 ## @Mask
 
@@ -887,12 +938,15 @@ SQL 注入或安全检查失败时抛出的异常。继承 `MyJpaPlusException`�
 | `reEncrypt(String)` | 使用当前密钥重新加密（用于密钥轮换） |
 | `clearCaches()` | 清除密钥缓存和密码池 |
 | `warmUpKeyCache()` | 异步密钥预热 |
-| `warmUpKeyCacheSync()` | 同步密钥预热 |
+| `warmUpKeyCacheSync()` | 同步密钥预热；失败只记 WARN 不抛异常，不可用于 fail-fast |
+| `verifyEncryptionReady()` | fail-fast 校验：密钥存在/长度合法 + 加解密往返探针（v1.3.12+） |
 | `refreshKeyVersion()` | 强制刷新密钥版本 |
 | `validateKeyConfiguration()` | 启动时验证密钥 |
 | `setPbkdf2Iterations(int)` | 配置 PBKDF2 迭代次数 |
 | `setSkipSaltCheck(boolean)` | 开发模式跳过盐值检查 |
 | `shutdownWarmUpExecutor()` | 清理 |
+
+常量：`MIN_CIPHERTEXT_LENGTH` = 43（密文最短长度）；`requiredColumnLength(int plaintextBytes)` 估算密文列宽 `3 + 4 * ceil((plaintextBytes + 28) / 3)`（v1.3.12+）。
 
 ## QueryMetricsCollector
 

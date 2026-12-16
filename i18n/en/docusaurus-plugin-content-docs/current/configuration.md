@@ -56,6 +56,10 @@ Prefix: `myjpa-plus`
 | `myjpa.encrypt.key` (system prop) | `String` | — | Encryption key (alternative to env var) |
 | `MYJPA_ENCRYPT_SALT` (env) | `String` | — | Unique salt for key derivation (required in production) |
 | `MYJPA_ENCRYPT_KEY_VERSION` (env) | `String` | — | Active key version for multi-version rotation |
+| `myjpa-plus.encrypt.validate-on-startup` | `boolean` | `true` | Startup key check (key presence/length + round-trip); aborts startup on failure (v1.3.12+) |
+| `myjpa-plus.encrypt.fail-on-wiring-error` | `boolean` | `true` | Abort startup when `@Encrypt` lacks `@Convert(converter = EncryptConverter.class)`; `false` logs ERROR only (v1.3.12+) |
+| `myjpa-plus.schema-validation.enabled` | `boolean` | `true` | Startup entity-field vs database-column consistency check for `@Encrypt` fields (nullable, width >= 43); warn only (v1.3.12+) |
+| `myjpa-plus.schema-validation.max-warnings` | `int` | `20` | Maximum number of schema-validation warnings printed (v1.3.12+) |
 
 ### Auto-Configuration
 

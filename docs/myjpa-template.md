@@ -318,6 +318,38 @@ List<User> users = template.findAll(User.class,
     new QuerySpec<User>().eq(User::getStatus, "ACTIVE"), graph);
 ```
 
+### Lambda-Style Paths (v1.3.12+)
+
+`EntityGraphHelper` also accepts method references so a wrong attribute fails at compile time or in fail-fast validation:
+
+```java
+EntityGraphHelper<User> graph = EntityGraphHelper.forEntity(User.class)
+    .add(User::getDepartment)              // single attribute
+    .addAllFields(User::getRoles, User::getProfile)   // multiple method references
+    .nest(User::getDepartment, "company")  // parent lambda + child attribute name -> "department.company"
+    .nestAfter("name");                    // drill down from the last path -> "department.company.name"
+
+// Fail fast: verify the attribute is a loadable association (IllegalArgumentException otherwise)
+graph.requireAssociation(User::getManager);
+
+// GraphPath can be added directly too
+graph.add(GraphPath.of(User.class).then(User::getDepartment).then(Department::getCompany));
+```
+
+- `add(SFunction)` / `addAllFields(SFunction...)` add top-level attributes; `addAllFields` clears the "last path" cursor used by `nestAfter`.
+- `nest(SFunction, String)` takes the child as an attribute name string (a method reference cannot be type-inferred under wildcard generics); the parent lambda is validated as an association.
+- Attributes are resolved along the inheritance chain, so fields inherited from `@MappedSuperclass` work too.
+- `nestField` is deprecated — use `nestAfter(String)`.
+
+### Single-Result Graph Query (v1.3.12+)
+
+```java
+Optional<User> user = template.findOne(User.class,
+    new QuerySpec<User>().eq(User::getId, 1L), graph);
+```
+
+`findOne(entityClass, spec, entityGraph)` returns a single entity with associations eagerly loaded — handy for detail views, complementing `findAll(..., entityGraph)`.
+
 ## Keyset Pagination (Cursor-based)
 
 For large datasets, keyset pagination is more efficient than offset-based:

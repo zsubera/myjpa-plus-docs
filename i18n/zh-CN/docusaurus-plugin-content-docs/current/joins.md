@@ -141,6 +141,24 @@ INNER JOIN products p ON o.product_id = p.id
 WHERE c.country = 'CN' AND p.category = 'Electronics'
 ```
 
+## 类型安全关联路径（GraphPath，v1.3.12+）
+
+`GraphPath` 用方法引用而非字符串描述关联路径，自动生成 JOIN，并校验每一层属性确实属于当前实体，拼错在编译期就报错：
+
+```java
+GraphPath<SysRole, String> namePath = GraphPath.of(SysRole.class)
+    .then(SysRole::getRoleMenus, SysRoleMenu.class)  // Set<SysRoleMenu> → 元素类型 SysRoleMenu（转为 JOIN）
+    .then(SysRoleMenu::getName);    // 最后一段 = 条件字段
+
+s.where(namePath, "仪表盘");        // JOIN role_menus ... WHERE role_menus.name = '仪表盘'
+s.whereLike(namePath, "%管理%");
+```
+
+- 除最后一段外，每段都转为 INNER JOIN；**最后一段作为条件字段**，挂在最深一层 JOIN 内。
+- 集合属性请用双参 `then(attr, 元素类型.class)` 显式声明元素类型，后续链式类型才能继续推导（单参 `then` 对集合属性在编译期得到 `Set<...>`，无法继续链式调用）。
+- `thenAll(A::getB, B::getC)` 一次追加多层。
+- `attributePath()`、`segments()`、`rootType()`、`currentType()` 可检视路径信息。
+
 ## 手动 API（旧式）
 
 如果你更喜欢显式的 begin/end 调用：

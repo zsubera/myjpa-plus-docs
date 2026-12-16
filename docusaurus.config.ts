@@ -41,7 +41,7 @@ const config: Config = {
           lastVersion: 'current',
           versions: {
             current: {
-              label: 'v1.3.1',
+              label: 'v1.3.12',
             },
           },
         },

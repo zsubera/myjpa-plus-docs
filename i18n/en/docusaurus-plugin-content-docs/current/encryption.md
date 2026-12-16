@@ -29,14 +29,22 @@ public class User {
     private Long id;
 
     @Encrypt
-    @Column(name = "phone")
+    @Convert(converter = EncryptConverter.class)
+    @Column(name = "phone", length = 255)
     private String phone;
 
     @Encrypt
-    @Column(name = "id_card")
+    @Convert(converter = EncryptConverter.class)
+    @Column(name = "id_card", length = 255)
     private String idCard;
 }
 ```
+
+:::warning
+`@Encrypt` is a marker annotation — it does **not** enable conversion by itself. Always pair it with
+`@Convert(converter = EncryptConverter.class)`, otherwise the column is stored as plaintext.
+Since v1.3.12, startup validation **aborts startup** when `@Convert` is missing.
+:::
 
 ### 3. Automatic Encryption/Decryption
 
@@ -165,6 +173,31 @@ EncryptConverter.validateKeyConfiguration();
 EncryptConverter.warmUpKeyCache();      // async
 EncryptConverter.warmUpKeyCacheSync();  // sync
 ```
+
+### Fail-Fast Startup Validation (v1.3.12+)
+
+`EncryptionStartupValidator` is registered automatically by `MyJpaPlusAutoConfiguration`:
+
+- Scans all JPA entities (including `@Embeddable`) in the metamodel
+- Aborts startup when an `@Encrypt` field is missing `@Convert(converter = EncryptConverter.class)` — prevents silent plaintext storage
+- When encrypted fields are actually used, calls `EncryptConverter.verifyEncryptionReady()` (key presence/length + encrypt-decrypt round-trip probe); any failure aborts startup
+- Projects that do not use encrypted fields are unaffected
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `myjpa-plus.encrypt.validate-on-startup` | `true` | Enable startup key/round-trip validation; set `false` to skip (e.g. integration tests without a key) |
+| `myjpa-plus.encrypt.fail-on-wiring-error` | `true` | Abort startup when `@Encrypt` lacks `@Convert`; `false` logs an ERROR only |
+
+## Column Requirements (v1.3.12+)
+
+Ciphertext is `v1:Base64(iv + ciphertext)`, so it is always longer than the plaintext — **at least 43 characters** even for empty plaintext (`EncryptConverter.MIN_CIPHERTEXT_LENGTH`).
+
+- **The column must be nullable** — a `NOT NULL` column fails when the field value is `null`
+- **Width >= 43 is required** — narrower columns fail writes with `Data too long`; widths below 64 are flagged, use `varchar(128)` or wider (`varchar(255)` recommended)
+- Estimate the required width with `EncryptConverter.requiredColumnLength(plaintextBytes)` → `3 + 4 * ceil((plaintextBytes + 28) / 3)`
+- Startup `EntityColumnConsistencyChecker` warns when an encrypted column is too narrow
+
+Legacy data note: `EncryptConverter.convertToEntityAttribute("")` now returns `""` — blank strings written before encryption was enabled no longer crash entity reads (`null` still returns `null`).
 
 ## Salt Management
 

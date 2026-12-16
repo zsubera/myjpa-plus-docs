@@ -218,6 +218,22 @@ SELECT * FROM users WHERE status NOT IN ('DELETED', 'BANNED')
 ```
 
 ```java
+// 整型 IN（v1.3.12+）—— 规避 in(field, 0, 1) 在 in(field, Object...) 与 in(field, Collection<?>) 间的重载歧义
+new QuerySpec<SysMenu>().inInts(SysMenu::getType, 0, 1)
+```
+```sql
+SELECT * FROM sys_menu WHERE type IN (0, 1)
+```
+
+```java
+// 整型 NOT IN
+new QuerySpec<SysMenu>().notInInts(SysMenu::getType, 2, 3)
+```
+```sql
+SELECT * FROM sys_menu WHERE type NOT IN (2, 3)
+```
+
+```java
 // IS EMPTY（用于 @OneToMany、@ManyToMany）
 new QuerySpec<User>().isEmpty(User::getRoles)
 ```

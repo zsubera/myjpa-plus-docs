@@ -122,6 +122,26 @@ mvn verify -Pintegration-tests -Dtest=MySQL*
 
 ## 升级路径
 
+### 升级到 1.3.12
+
+字段加密链路的启动期校验默认开启，并修复了软删除方言探测与 `delete(entity)` 游离实体问题。详见更新日志。
+
+主要变更：
+- `@Encrypt` 字段必须同时标注 `@Convert(converter = EncryptConverter.class)` —— 否则阻止启动（`myjpa-plus.encrypt.fail-on-wiring-error=false` 可降级为 ERROR 日志）
+- 使用加密字段时，密钥缺失或非法会阻止启动；可设 `myjpa-plus.encrypt.validate-on-startup=false` 跳过（如无密钥的测试上下文）
+- 加密列必须可空且宽度 ≥ 43（建议 `varchar(128)` 以上）
+- 历史明文空串读取不再崩溃（原样返回）
+
+### 从 1.3.1 升级到 1.3.11
+
+参见 [MIGRATION.md](https://github.com/zsubera/myjpa-plus/blob/main/MIGRATION.md) 获取完整迁移指南。
+
+主要变更：
+- 删除 `asDto()` —— 投影目标类型改由 `find(resultType, ...)` 参数指定
+- `findAll(spec)` 不再支持投影模式；改用 `find(Tuple.class, spec)` / `find(Dto.class, spec)`
+- `MyJpaTemplate.find(Class, QuerySpec)` 返回 `List<Tuple>`
+- 移除旧代码生成模块（迁移至 `myjpa-plus-maven-plugin`）
+
 ### 从 1.3.0 升级到 1.3.1
 
 参见 [MIGRATION.md](https://github.com/zsubera/myjpa-plus/blob/main/MIGRATION.md) 获取完整迁移指南。

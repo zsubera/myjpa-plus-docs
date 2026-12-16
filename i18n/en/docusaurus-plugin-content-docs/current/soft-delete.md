@@ -166,6 +166,31 @@ Generated SQL:
 SELECT COUNT(*) FROM products WHERE deleted = false
 ```
 
+## Delete Behavior (v1.3.12+)
+
+### `delete(entity)` with detached entities
+
+`delete(entity)` accepts entities that are no longer managed (e.g. loaded with `findById` outside a transaction and passed in later):
+
+1. If the entity is still managed (`entityManager.contains(entity)`), it is removed directly.
+2. Otherwise the managed instance is re-resolved by id and removed.
+3. If the row no longer exists, the call is a no-op (idempotent delete).
+
+The soft-delete path (`UPDATE SET deleted = true`) is unchanged; the entity is detached afterwards so stale in-memory state cannot overwrite the soft delete on the next flush.
+
+### Native SQL dialect detection
+
+Soft-delete bulk/native SQL needs the database dialect. Resolution order:
+
+1. `myjpa-plus.dialect` system property (explicit override)
+2. `hibernate.dialect` EntityManagerFactory property
+3. JDBC connection metadata (`DatabaseMetaData.getDatabaseProductName`, plus JDBC URL prefix such as `jdbc:mysql`)
+4. Hibernate `Session.doWork` fallback (when `em.unwrap(Connection)` fails inside a transaction)
+5. Hibernate dialect object class name via `JdbcEnvironment.getDialect()` (usable inside transactions)
+6. Default `postgresql`
+
+Transient detection failures (e.g. EntityManagerFactory not ready) are **not cached** — the next call retries instead of permanently locking in a wrong dialect. Before v1.3.12, a failed `unwrap(Connection)` inside a transaction could silently lock in `postgresql`, producing double-quoted identifiers and SQL syntax errors on MySQL.
+
 ## Using SoftDeleteHelper
 
 For more control, use `SoftDeleteHelper` directly:

@@ -168,6 +168,31 @@ long count = repository.countNotDeleted();
 SELECT COUNT(*) FROM products WHERE deleted = false
 ```
 
+## 删除行为（v1.3.12+）
+
+### `delete(entity)` 与游离实体
+
+`delete(entity)` 支持传入已游离的实体（例如无事务上下文中 `findById` 拿到、稍后再删）：
+
+1. 实体仍在持久化上下文中（`entityManager.contains(entity)`）→ 直接 `remove`
+2. 游离 → 按 id 查回受管实例再删除
+3. 行已不存在 → 幂等返回，不抛异常
+
+软删除路径（`UPDATE SET deleted = true`）不变；删除后会将实体 detach，避免下次 flush 用旧内存状态覆盖软删除结果。
+
+### 原生 SQL 方言探测
+
+软删除的批量/原生 SQL 需要数据库方言，探测顺序：
+
+1. 系统属性 `myjpa-plus.dialect`（显式指定，最高优先级）
+2. EntityManagerFactory 的 `hibernate.dialect` 属性
+3. JDBC 连接元数据（`DatabaseMetaData.getDatabaseProductName`，并补充 JDBC URL 前缀如 `jdbc:mysql`）
+4. Hibernate `Session.doWork` 兜底（事务内 `em.unwrap(Connection)` 抛异常时）
+5. Hibernate 方言对象类名（`JdbcEnvironment.getDialect()`，事务内可用）
+6. 默认 `postgresql`
+
+瞬态探测失败（如 EntityManagerFactory 尚未就绪）**不会缓存**，下次调用会重试，避免永久锁死错误方言。v1.3.12 之前，事务内 `unwrap(Connection)` 失败可能静默锁定 `postgresql`，在 MySQL 上生成双引号标识符导致语法错误。
+
 ## 使用 SoftDeleteHelper
 
 需要更多控制时，直接使用 `SoftDeleteHelper`：

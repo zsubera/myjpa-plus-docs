@@ -8,7 +8,11 @@ title: 投影查询
 投影查询允许你只选择特定字段，而不是加载整个实体。使用 `QuerySpec.select()` 选择字段。
 
 :::info
-投影查询返回 `Tuple` 或 DTO（非实体），推荐通过 `MyJpaTemplate.find()` 获取类型安全的结果。`MyJpaRepository.findAll(spec)` 也支持投影模式（QuerySpec 带 `select()` 时自动识别），但返回类型为 `List<T>`，需自行转换。
+投影查询返回 `Tuple` 或 DTO（非实体）。`QuerySpec.select()` 使 spec 进入投影模式；投影模式必须走 `find(...)`（自 1.3.11 起 `findAll(...)` 会拒绝投影模式，`asDto()` 已删除）。
+
+- `MyJpaRepository.find(Class<R> resultType, Consumer<QuerySpec<T>> config)` -> `List<R>`（Tuple、DTO/Record，或实体类本身）
+- `MyJpaTemplate.find(Class<T> entityClass, QuerySpec<T> spec)` -> `List<Tuple>`
+- `MyJpaTemplate.find(Class<T> entityClass, Class<R> resultType, QuerySpec<T> spec)` -> `List<R>`
 :::
 
 ## 基本用法
@@ -28,16 +32,14 @@ public List<Tuple> getUserNames() {
 }
 ```
 
-**方式二：通过 `MyJpaRepository`——`QuerySpec` 进入投影模式时自动识别**
+**方式二：通过 `MyJpaRepository`——`find(resultType, ...)`，无需强转**
 ```java
 public interface UserRepository extends MyJpaRepository<User, Long> {
 }
 
-// 使用处——QuerySpec 带 select() 时 findAll 自动执行投影
-QuerySpec<User> spec = new QuerySpec<User>()
+List<Tuple> results = repository.find(Tuple.class, s -> s
     .select(User::getName, User::getEmail)
-    .eq(User::getStatus, "ACTIVE");
-List<Tuple> results = (List<Tuple>) (List<?>) repository.findAll(spec);
+    .eq(User::getStatus, "ACTIVE"));
 ```
 
 生成的 SQL：
@@ -47,26 +49,24 @@ SELECT name, email FROM users WHERE status = 'ACTIVE'
 
 ### DTO 构造函数投影
 
-**方式一（推荐）：通过 `MyJpaTemplate`——类型安全**
+把 DTO/Record 类作为 `resultType` 传入 —— 构造函数参数按**名称**与投影字段匹配：
+
+**方式一（推荐）：通过 `MyJpaTemplate`**
 ```java
 public record UserSummary(String name, String email) {}
 
 QuerySpec<User> spec = new QuerySpec<User>()
     .select(User::getName, User::getEmail)
-    .asDto(UserSummary.class)
     .eq(User::getStatus, "ACTIVE");
 
-List<UserSummary> results = template.find(User.class, spec);
+List<UserSummary> results = template.find(User.class, UserSummary.class, spec);
 ```
 
-**方式二：通过 `MyJpaRepository`——需自行转换**
+**方式二：通过 `MyJpaRepository`**
 ```java
-QuerySpec<User> spec = new QuerySpec<User>()
+List<UserSummary> results = repository.find(UserSummary.class, s -> s
     .select(User::getName, User::getEmail)
-    .asDto(UserSummary.class)
-    .eq(User::getStatus, "ACTIVE");
-
-List<UserSummary> results = (List<UserSummary>) (List<?>) repository.findAll(spec);
+    .eq(User::getStatus, "ACTIVE"));
 ```
 
 生成的 SQL：
@@ -264,10 +264,9 @@ public record UserSummary(String name, String email, Integer age) {}
 QuerySpec<User> spec = new QuerySpec<User>()
     .select(User::getAge)     // 匹配到 "age"
     .select(User::getName)    // 匹配到 "name"
-    .select(User::getEmail)   // 匹配到 "email"
-    .asDto(UserSummary.class); // 顺序无所谓！
+    .select(User::getEmail);  // 匹配到 "email" —— 顺序无所谓！
 
-List<UserSummary> results = template.find(User.class, spec);
+List<UserSummary> results = template.find(User.class, UserSummary.class, spec);
 ```
 
 生成的 SQL：
@@ -289,22 +288,14 @@ SELECT age, name, email FROM users
 
 ## 分页
 
-**方式一（推荐）：通过 `MyJpaTemplate`**
+投影分页由 `MyJpaTemplate.projectionPage(...)` 提供，返回 `Page<Tuple>`。`MyJpaRepository` 没有分页投影方法 —— 自 1.3.11 起 `findAll(spec, pageable)` 会拒绝投影模式的 spec：
+
 ```java
 QuerySpec<User> spec = new QuerySpec<User>()
     .select(User::getName, User::getEmail)
     .eq(User::getStatus, "ACTIVE");
 
 Page<Tuple> page = template.projectionPage(User.class, spec, PageRequest.of(0, 20));
-```
-
-**方式二：通过 `MyJpaRepository`**
-```java
-QuerySpec<User> spec = new QuerySpec<User>()
-    .select(User::getName, User::getEmail)
-    .eq(User::getStatus, "ACTIVE");
-
-Page<Tuple> page = (Page<Tuple>) (Page<?>) repository.findAll(spec, PageRequest.of(0, 20));
 ```
 
 生成的 SQL：
@@ -358,7 +349,6 @@ QuerySpec<Order> spec = new QuerySpec<Order>()
     .select(Product::getName)
     .select(Order::getAmount)
     .select(Order::getCreatedAt)
-    .asDto(OrderSummary.class)
     .join(Order::getCustomer, j -> j
         .eq(Customer::getCountry, "CN"))
     .join(Order::getProduct, j -> j
@@ -367,7 +357,7 @@ QuerySpec<Order> spec = new QuerySpec<Order>()
     .between(Order::getCreatedAt, startDate, endDate)
     .orderByDesc(Order::getCreatedAt);
 
-List<OrderSummary> results = template.find(Order.class, spec);
+List<OrderSummary> results = template.find(Order.class, OrderSummary.class, spec);
 ```
 
 生成的 SQL：

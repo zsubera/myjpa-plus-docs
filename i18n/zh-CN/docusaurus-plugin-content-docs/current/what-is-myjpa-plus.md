@@ -118,7 +118,8 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - OR/NOT 分组，使用 Consumer 模式
 - 多字段搜索 (multiLike)
 - 不区分大小写查询
-- 集合操作 (isEmpty, isNotEmpty)
+- 集合操作 (isEmpty, isNotEmpty, inInts/notInInts)
+- 类型安全关联路径 GraphPath（自动 JOIN，v1.3.12+）
 - GROUP BY 和 HAVING 支持
 - 数据库函数调用
 
@@ -142,10 +143,11 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - SQL 预览用于调试
 
 ### 投影查询
-- QuerySpec.select() / selectAs() / asDto() 字段选择
+- QuerySpec.select() / selectAs() 字段选择
+- 通过 find(resultType, ...) 返回类型安全结果 —— Tuple、DTO/Record 或实体（1.3.11+）
 - 聚合函数（count/sum/avg/max/min）
 - DTO 构造函数投影，按名称匹配
-- JOIN 和分页支持
+- JOIN 和分页支持（Tuple 分页用 projectionPage）
 
 ### 软删除
 - @SoftDelete 支持 Boolean、Integer、Enum、String 类型
@@ -159,6 +161,7 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - 透明的 JPA AttributeConverter
 - 多版本密钥轮换
 - 生产环境盐值管理
+- 启动期 fail-fast 校验（密钥/往返探针、@Convert 接线检查、列宽检查；v1.3.12+）
 
 ### 字段脱敏 (@Mask)
 - PHONE、EMAIL、ID_CARD、NAME、BANK_CARD、ADDRESS、LICENSE_PLATE

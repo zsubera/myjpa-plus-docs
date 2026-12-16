@@ -19,14 +19,14 @@ title: 快速开始
 <dependency>
     <groupId>io.github.zsubera</groupId>
     <artifactId>myjpa-plus</artifactId>
-    <version>1.3.1</version>
+    <version>1.3.12</version>
 </dependency>
 ```
 
 Gradle 用户：
 
 ```groovy
-implementation 'io.github.zsubera:myjpa-plus:1.3.1'
+implementation 'io.github.zsubera:myjpa-plus:1.3.12'
 ```
 
 ## 快速上手

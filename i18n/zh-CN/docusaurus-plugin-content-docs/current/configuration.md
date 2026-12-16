@@ -56,6 +56,10 @@ MyJpa-Plus 通过 Spring Boot 的 `application.yml` 或 `application.properties`
 | `myjpa.encrypt.key` (系统属性) | `String` | — | 加密密钥（环境变量的替代方式） |
 | `MYJPA_ENCRYPT_SALT` (环境变量) | `String` | — | 密钥派生的唯一盐值（生产环境必须配置） |
 | `MYJPA_ENCRYPT_KEY_VERSION` (环境变量) | `String` | — | 多版本轮换时的活动密钥版本 |
+| `myjpa-plus.encrypt.validate-on-startup` | `boolean` | `true` | 启动时校验密钥可用性（存在/长度 + 加解密往返）；失败阻止启动（v1.3.12+） |
+| `myjpa-plus.encrypt.fail-on-wiring-error` | `boolean` | `true` | `@Encrypt` 缺少 `@Convert(converter = EncryptConverter.class)` 时阻止启动；`false` 仅记 ERROR 日志（v1.3.12+） |
+| `myjpa-plus.schema-validation.enabled` | `boolean` | `true` | 启动期实体字段与数据库列一致性校验（`@Encrypt` 列须可空且宽 ≥ 43），仅告警不阻断（v1.3.12+） |
+| `myjpa-plus.schema-validation.max-warnings` | `int` | `20` | 一致性校验最多输出的告警条数（v1.3.12+） |
 
 ### 自动配置
 

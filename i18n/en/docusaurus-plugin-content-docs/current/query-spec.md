@@ -218,6 +218,23 @@ SELECT * FROM users WHERE status NOT IN ('DELETED', 'BANNED')
 ```
 
 ```java
+// Typed int IN (v1.3.12+) — avoids the overload ambiguity of in(field, 0, 1)
+// between in(field, Object...) and in(field, Collection<?>)
+new QuerySpec<SysMenu>().inInts(SysMenu::getType, 0, 1)
+```
+```sql
+SELECT * FROM sys_menu WHERE type IN (0, 1)
+```
+
+```java
+// Typed int NOT IN
+new QuerySpec<SysMenu>().notInInts(SysMenu::getType, 2, 3)
+```
+```sql
+SELECT * FROM sys_menu WHERE type NOT IN (2, 3)
+```
+
+```java
 // IS EMPTY (for @OneToMany, @ManyToMany)
 new QuerySpec<User>().isEmpty(User::getRoles)
 ```

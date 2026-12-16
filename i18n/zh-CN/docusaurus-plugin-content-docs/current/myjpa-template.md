@@ -313,6 +313,38 @@ List<User> users = template.findAll(User.class,
     new QuerySpec<User>().eq(User::getStatus, "ACTIVE"), graph);
 ```
 
+### Lambda 风格路径（v1.3.12+）
+
+`EntityGraphHelper` 同时支持方法引用写法，属性拼错在编译期或快速失败校验中即可暴露：
+
+```java
+EntityGraphHelper<User> graph = EntityGraphHelper.forEntity(User.class)
+    .add(User::getDepartment)              // 单个属性
+    .addAllFields(User::getRoles, User::getProfile)   // 多个方法引用
+    .nest(User::getDepartment, "company")  // 父关联用 Lambda + 子属性名 -> "department.company"
+    .nestAfter("name");                    // 从上一次路径继续下钻 -> "department.company.name"
+
+// 快速失败：校验属性必须是可加载的关联（否则抛 IllegalArgumentException）
+graph.requireAssociation(User::getManager);
+
+// GraphPath 也可直接加入
+graph.add(GraphPath.of(User.class).then(User::getDepartment).then(Department::getCompany));
+```
+
+- `add(SFunction)` / `addAllFields(SFunction...)` 添加顶层属性；`addAllFields` 会清空 `nestAfter` 依赖的"最后路径"游标。
+- `nest(SFunction, String)` 的子属性需用属性名字符串（通配符泛型下标量方法引用无法完成类型推断）；父关联用 Lambda 并做关联类型校验。
+- 字段沿继承链解析，支持 `@MappedSuperclass` 父类字段。
+- `nestField` 已弃用，请改用 `nestAfter(String)`。
+
+### 单条图查询（v1.3.12+）
+
+```java
+Optional<User> user = template.findOne(User.class,
+    new QuerySpec<User>().eq(User::getId, 1L), graph);
+```
+
+`findOne(entityClass, spec, entityGraph)` 返回单条实体并急加载关联，适合详情场景，与 `findAll(..., entityGraph)` 互补。
+
 ## 游标分页（基于 Keyset）
 
 对于大数据集，游标分页比基于偏移量的分页更高效：

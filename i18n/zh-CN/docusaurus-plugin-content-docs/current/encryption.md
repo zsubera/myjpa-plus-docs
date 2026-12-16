@@ -29,14 +29,21 @@ public class User {
     private Long id;
 
     @Encrypt
-    @Column(name = "phone")
+    @Convert(converter = EncryptConverter.class)
+    @Column(name = "phone", length = 255)
     private String phone;
 
     @Encrypt
-    @Column(name = "id_card")
+    @Convert(converter = EncryptConverter.class)
+    @Column(name = "id_card", length = 255)
     private String idCard;
 }
 ```
+
+:::warning
+`@Encrypt` 只是标记注解，**本身不启用转换器**。务必同时标注 `@Convert(converter = EncryptConverter.class)`，否则字段会以明文入库。
+自 v1.3.12 起，缺少 `@Convert` 会在启动校验阶段**直接阻止启动**。
+:::
 
 ### 3. 自动加解密
 
@@ -165,6 +172,31 @@ EncryptConverter.validateKeyConfiguration();
 EncryptConverter.warmUpKeyCache();      // 异步
 EncryptConverter.warmUpKeyCacheSync();  // 同步
 ```
+
+### 启动期 fail-fast 校验（v1.3.12+）
+
+`EncryptionStartupValidator` 由 `MyJpaPlusAutoConfiguration` 自动注册：
+
+- 扫描 metamodel 中的全部 JPA 实体（含 `@Embeddable`）
+- `@Encrypt` 字段缺少 `@Convert(converter = EncryptConverter.class)` 时**阻止启动**，杜绝字段静默明文入库
+- 实体确实使用加密字段时调用 `EncryptConverter.verifyEncryptionReady()`（密钥存在/长度合法 + 加解密往返探针），失败**阻止启动**
+- 未使用加密字段的项目不受影响
+
+| 配置项 | 默认值 | 说明 |
+|--------|--------|------|
+| `myjpa-plus.encrypt.validate-on-startup` | `true` | 启动时校验密钥可用性；设为 `false` 可跳过（如无密钥的集成测试上下文） |
+| `myjpa-plus.encrypt.fail-on-wiring-error` | `true` | `@Encrypt` 缺 `@Convert` 时阻止启动；`false` 仅记 ERROR 日志 |
+
+## 列要求（v1.3.12+）
+
+密文格式为 `v1:Base64(iv + ciphertext)`，总比明文长——即使明文为空也**至少 43 个字符**（`EncryptConverter.MIN_CIPHERTEXT_LENGTH`）。
+
+- **列必须可空** —— `NOT NULL` 列在字段值为 `null` 时会失败
+- **列宽至少 43** —— 否则写入必然报 `Data too long`；小于 64 会告警，建议 `varchar(128)` 及以上（推荐 `varchar(255)`）
+- 用 `EncryptConverter.requiredColumnLength(明文最大字节数)` 估算所需列宽：`3 + 4 * ceil((明文字节数 + 28) / 3)`
+- 启动期 `EntityColumnConsistencyChecker` 会对过窄的加密列告警
+
+历史数据说明：`EncryptConverter.convertToEntityAttribute("")` 现在原样返回 `""`——加密启用前遗留的明文空串不再导致读取实体崩溃（`null` 仍返回 `null`）。
 
 ## 盐值管理
 

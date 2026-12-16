@@ -8,6 +8,102 @@ title: 更新日志
 所有显著变更均记录在本文件中。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.12] - 2026-12-15
+
+> 本版本包含两部分：① 2026-12-14 在 jcc-platform 项目实战中发现并已合入源码、但未记录的改动（此前版本号停留在 1.3.11）；② 字段加密链路的启动校验与加固。
+
+### 新增
+
+- **`EncryptionStartupValidator`（启动期加密校验，fail-fast）** —— 由 `MyJpaPlusAutoConfiguration` 通过 `@Import` 注册：
+  - 扫描实体（含 `@Embeddable`）：`@Encrypt` 字段缺少 `@Convert(converter = EncryptConverter.class)` 时**阻止启动**，避免字段静默明文入库（`myjpa-plus.encrypt.fail-on-wiring-error=false` 可降级为 ERROR 日志）
+  - 实体使用了加密字段时调用 `EncryptConverter.verifyEncryptionReady()` 校验密钥可用性，失败**阻止启动**
+  - 仅在实体确实使用加密字段时生效，未使用加密的项目不受影响；关闭：`myjpa-plus.encrypt.validate-on-startup=false`
+- **`EncryptConverter.verifyEncryptionReady()`** —— fail-fast 校验：密钥存在/长度合法 + 加解密往返一致
+  - 与 `warmUpKeyCacheSync()` 区分：后者保持"失败只记 WARN、不抛异常"的原有语义（javadoc 已注明不能用于 fail-fast）
+- **`EncryptConverter.MIN_CIPHERTEXT_LENGTH`（43）与 `requiredColumnLength(int)`** —— 密文最小长度常量与列宽估算公式 `3 + 4*ceil((明文字节数 + 28) / 3)`
+- **`MyJpaPlusProperties.Encrypt`** —— `myjpa-plus.encrypt.validate-on-startup`（默认 true）、`myjpa-plus.encrypt.fail-on-wiring-error`（默认 true）
+- **`EntityColumnConsistencyChecker` 加密字段列检查** —— 加密字段列必须可空；列宽 &lt; 43 告警（写入必然 Data too long），&lt; 64 提示建议 ≥ 128
+- **1.3.12 批次（源码已随本版本发布，补记）**
+  - `DefaultMyJpaRepository(Class<T>, EntityManager)` 便捷构造器
+  - `MyJpaTemplate` / `MyJpaTemplateOperations` 新增 `findOne(Class, QuerySpec, EntityGraphHelper)` 重载
+  - `EntityColumnConsistencyChecker` 启动期实体字段 vs 数据库列校验（`myjpa-plus.schema-validation.enabled` / `max-warnings`）
+  - `GraphPath` 类型安全关联路径、`EntityGraphHelper` Lambda 便捷入口
+
+### 修复
+
+- **`EncryptConverter.convertToEntityAttribute("")` 抛 `encrypted data too short (0 bytes)`** —— 历史库里明文空串（未加密时代遗留）会让读取实体直接崩溃；现在空串原样返回 `""`（`null` 仍返回 `null`）
+- **1.3.12 批次（源码已随本版本发布，补记）**
+  - 软删除方言探测失败：事务内 `em.unwrap(Connection)` 抛异常且未显式配置方言时会误判为 PostgreSQL，生成双引号标识符导致 MySQL 语法错 —— 新增 `detectFromDialectObject()`（读取 `JdbcEnvironment.getDialect()`，事务内可用）；`detectFromConnection` 增加 JDBC URL 前缀判断
+  - `delete(entity)` 对游离实体抛 `Removing a detached instance` —— 改为先 `contains` 判断，游离时按 id 查回受管实例，不存在则幂等返回
+
+### 变更
+
+- `@Encrypt`、`EncryptConverter` javadoc 与 README 的用法示例补齐 `@Convert(converter = EncryptConverter.class)`（此前示例只写 `@Encrypt`，照抄会导致明文入库）
+- `@Encrypt` javadoc 补充：标记注解不启用转换器、密文长度与列宽要求
+
+## [1.3.11] - 2026-07-20
+
+### 变更
+- **删除 `asDto()`** — 移除 `QuerySpec.asDto()` 和 `getProjectionDtoClass()`，投影目标类型改由方法参数决定
+- **类型安全的投影查询** — `MyJpaRepository` 新增 `<R> List<R> find(Class<R> resultType, Consumer<QuerySpec<T>> config)` 和 `<R> List<R> find(Class<R> resultType, Specification<T> spec)` 方法；`MyJpaTemplate` 新增 `<T, R> List<R> find(Class<T> entityClass, Class<R> resultType, QuerySpec<T> spec)` 重载
+- **投影查询强制走 `find()`** — `DefaultMyJpaRepository.findAll(spec)` 在投影模式下抛出 `UnsupportedOperationException`，引导用户使用 `find(Tuple.class, spec)` 或 `find(Dto.class, spec)`
+- **`MyJpaTemplate.find(Class, QuerySpec)` 返回类型修正** — 返回 `List<Tuple>` 而非 `List<T>`
+- **移除旧代码生成模块** — 删除 `com.zsubera.jpa.codegen.EntityCodeGenerator`，代码生成功能迁移至独立 Maven 插件项目 `myjpa-plus-maven-plugin`
+- **SampledEvictionCache.setMaxSize() 初始化保护** — 新增 `initialized` 标志，缓存初始化后调用 `setMaxSize()` 会记录警告日志和堆栈跟踪，防止运行时意外调用导致数据丢失
+
+### 新增
+- **SoftDeleteBulkExecutor 软删除乐观锁检查** — 新增 `softDeleteByIdsWithVersionCheck(em, entityClass, ids, expectedVersion)` 方法，支持可选的 `@Version` 乐观锁检查；当提供 `expectedVersion` 时，WHERE 子句包含版本条件，版本不匹配时抛出 `OptimisticLockException`
+- **EncryptionKeyManager Spring Environment 生产检测** — 新增 `setSpringProductionEnvironment(Boolean)` 方法，由自动配置注入 Spring `Environment` 的 active profiles，解决仅通过 `application.yml` 配置 `spring.profiles.active=prod` 时无法检测生产环境的问题
+- **EncryptionKeyManager PBKDF2 迭代次数运行时保护** — 新增 `keysInUse` 标志，密钥首次派生后禁止更改 PBKDF2 迭代次数，防止运行时更改导致现有密文无法解密
+- **DeleteSpec.executeAsSoftDeleteInTransaction** — 新增事务管理方法，包装软删除操作以自动管理事务，修复在非事务上下文中调用时抛出 `TransactionRequiredException` 的问题
+
+### 修复
+- **JoinGroup.or(Consumer) 单消费者 OR 语义错误** — `JoinGroup.or(Consumer)` 单消费者变体未将 lambda 内部条件包装在 AndNode 中，导致链式调用的条件被 OR 而非 AND 组合。修复：单消费者变体与多消费者变体保持一致，将 lambda 内部条件包装在 AndNode 中
+- **QueryBuildHelper.executeCountQuery() 软删除过滤不一致** — 当 `GlobalConfigHolder.getConfig()` 返回 null 时，count 查询忽略软删除过滤（`autoFilterEnabled=false`），而 `MyJpaTemplate.shouldApplySoftDeleteFilter()` 返回 true（`cfg == null` 时默认开启）。修复：count 查询与数据查询保持一致的软删除过滤逻辑
+- **硬删除路径 EntityModifiedEvent affectedRows 不准确** — `deleteAll()`、`deleteAllInBatch()` 硬删除路径发布事件时硬编码 `affectedRows=1`，`deleteAllById()`、`deleteAll(Iterable)`、`deleteInBatch()` 硬删除路径使用输入列表大小而非实际删除行数。修复：所有硬删除路径改用 CriteriaDelete 批量操作并捕获 `executeUpdate()` 返回值，确保事件发布准确的 affectedRows 计数
+- **RedisCacheAdapter.putAll() TTL &lt;= 0 时仍缓存条目** — `putAll()` 在 `defaultTtlSeconds <= 0` 时使用无过期时间的 `set()` 存储条目，导致 Redis 中永久积累过期数据。修复：`ttlSeconds <= 0` 时直接返回，与 `put()` 方法行为一致
+- **AbstractBulkOperationSpec.rollbackOrMarkRollbackOnly() Spring 双重回滚** — 在 Spring 管理的事务中直接调用 `tx.rollback()` 后，Spring 的 `processRollback()` 会再次尝试回滚，抛出 `IllegalStateException("Not valid without active transaction")` 并丢失原始异常信息。修复：优先检测 Spring 事务并使用 `setRollbackOnly()`，仅在非 Spring 事务中使用 `tx.rollback()`
+- **DefaultMyJpaRepository.findById/existsById/findAllById 复合主键不兼容** — 对 `@IdClass` 实体，`EntityClassResolver.resolveIdFieldName()` 仅返回第一个 `@Id` 字段名，导致 `cb.equal(root.get(firstIdFieldName), id)` 将单列与 `@IdClass` 实例比较，类型不匹配抛出异常。修复：复合主键实体回退到 `entityManager.find()` + 手动软删除检查
+- **PostgresDialect.buildUpsertSql() 缺少空列检查** — 单行 UPSERT 路径未检查 `insertColumns` 是否为空，当实体仅有 `@GeneratedValue` 的 `@Id` 字段时生成无效 SQL `INSERT INTO t () VALUES ()`。修复：添加与 MySQL 方言一致的空列检查
+- **SoftDeleteBulkExecutor.resolveTimestampColumn() 未验证字段存在性** — 原生 SQL 路径在 `deletedTimestampField` 引用不存在的字段时，会通过 `camelToSnake()` 生成引用不存在列的 SQL，导致运行时 SQL 异常。而 Criteria API 路径会优雅忽略。修复：添加字段存在性检查，不存在时返回 null 跳过时间戳列
+- **PredicateHelper.validateRange() 未检查 end 值的 Infinity/NaN** — 同类型路径仅检查 `start` 值的 Infinity/NaN，`end` 值的 Infinity/NaN 会通过验证并生成无效 SQL。修复：对 Double 和 Float 类型同时检查 start 和 end 值
+- **CoalesceUpsertTransformer COALESCE 回退列名未引用** — `new Column(col.getColumnName())` 创建的 Column 对象丢失引号元数据，保留字列名（如 `order`）生成无效 SQL。修复：复用原始 Column 对象保留引号
+- **Oracle/SqlServer MERGE ON 子句引用不存在的源列** — 当冲突列不在 insertColumns 中时，MERGE ON 子句引用 `source."conflict_col"` 导致数据库报错。修复：将缺失的冲突列以 NULL 值添加到源子查询
+- **softDeleteByIdsWithVersionCheck() 部分成功静默** — 批量软删除部分 ID 版本不匹配时，仅返回成功计数而不抛异常或记录警告，调用方无法识别哪些 ID 未被删除。修复：添加警告日志
+- **QueryProjectionSupport 投影 count 查询忽略 GROUP BY** — 当投影查询包含 `groupBy()` 时，`executeCountQuery()` 传入 null CriteriaQuery 避免 GROUP BY 副作用，导致 `totalElements` 返回原始行数而非分组数。修复：检测 GROUP BY 存在时执行数据查询并在 Java 中计数分组数
+- **EncryptionKeyManager 旧密文多密钥切换不可解密** — 从单密钥切换到多密钥配置后，无 `vN:` 前缀的旧密文因版本为 "default" 无法匹配任何条目而抛出不明确的异常。修复：为 "default" 版本提供明确的迁移指引异常消息
+- **DialectDetector JDBC URL 检查可被主机名欺骗** — `contains("postgresql")` 匹配整个 URL 字符串，主机名包含关键词时误判方言（如 `jdbc:mysql://postgresql-replica.internal:3306/mydb`）。修复：改为匹配 JDBC 子协议 `:postgresql:` 等
+- **CteSpec setParameter() 与内部参数名冲突** — 用户可调用 `setParameter("_cte_0_param_0", value)` 覆盖 `asSafe()` 生成的内部参数值。修复：禁止以 `_cte_` 开头的参数名
+- **Spec-based 操作缺失 EntityModifiedEvent 发布** — `MyJpaRepository` 接口默认方法和 `DefaultMyJpaRepository` 覆写方法中，`update(Consumer)`、`delete(Consumer)`、`merge(Consumer)`、`execute(UpdateSpec)`、`execute(DeleteSpec)`、`execute(MergeSpec)` 六个 spec-based 操作在成功变更后（`affected > 0`）发布 `EntityModifiedEvent`，修复应用级缓存（Redis、Caffeine QueryCacheManager、CacheAdapter）在这些操作后未失效导致脏数据的问题
+- **BatchSaveTemplate.isDefaultPrimitiveValue() Float/Double 缺失** — 添加 `Float` 和 `Double` 零值检查，修复 `@Id float/double` 类型实体被错误识别为已存在的问题
+- **MergeSpec 不必要的 em.flush()** — 移除 `doBatchSingleRow` 和 `doBatchMultiRow` 中的 `em.flush()` 调用，修复 AUTO_CLEAR 模式下意外持久化无关脏数据的问题
+- **DeleteSpec.executeAsSoftDelete() 双重软删除过滤器** — 移除手动添加的软删除守卫谓词，因为 `buildPredicates()` 已经处理，修复 WHERE 子句中冗余的 `deleted = FALSE` 条件
+- **DefaultMyJpaRepository.delete() 软删除事务管理** — 软删除路径现在使用 `executeAsSoftDeleteInTransaction()` 包装，修复在非事务上下文中调用时抛出 `TransactionRequiredException` 的问题
+- **GlobalConfigHolder.getConfig() 重验证失败循环** — 重验证失败时将 `cachedBeanVerifyTime` 设置为当前时间而非 0，避免立即重试导致警告日志风暴
+- **EncryptionKeyManager 非单调时钟** — `getKeyVersion()` 改用 `System.nanoTime()` 替代 `System.currentTimeMillis()`，修复 NTP 同步可能导致的缓存过期异常
+- **QueryCacheManager.computeIfAbsent() 幽灵条目** — 在 `addToPrefixIndex` 之前检查 `cache.getIfPresent(key) != null`，避免创建幽灵条目
+- **MergeSpec.executeBatchInSeparateTransactions 无限制** — 添加 `resolveMaxBulkOperationRows()` 检查，修复批量 UPSERT 操作不遵守最大行数限制的问题
+- **MyJpaTemplate.publishEntityModifiedEvent 多类缓存驱逐** — 为所有不同的实体类发布事件而非仅第一个元素的类，修复混合类型批量保存时缓存驱逐不完整的问题
+- **MergeSpec.executeSingleBatchInTransaction() em.flush() 持久化无关脏实体** — 移除 `tx.commit()` 前的 `em.flush()` 调用，修复首次批量 UPSERT 时将调用方持久化上下文中无关脏实体意外持久化的问题
+- **EntityFieldExtractor.resolveColumnName() boolean 字段列名解析错误** — 添加 `isXxx()` getter 回退，修复属性访问模式下 `@Column` 注解在 `isActive()` getter 上时列名解析为 snake_case 而非注解值的问题
+- **SoftDeleteHelper.doResolveColumnName() 缺少标识符校验和 boolean getter** — 在 camelToSnake 回退路径添加 `IdentifierValidator.validateColumnName()` 调用，并添加 boolean 字段的 `isXxx()` getter 回退，与 `doResolveIdColumnName()` 保持一致
+
+### 迁移
+- `asDto()` 已删除，需替换为 `find()` 的 `resultType` 参数
+  ```java
+  // 之前
+  repo.findAll(new QuerySpec<User>().select(User::getName).asDto(NameDto.class));
+  // 之后
+  repo.find(NameDto.class, s -> s.select(User::getName));
+  ```
+- `findAll(spec)` 不再支持投影模式，需改用 `find()`:
+  ```java
+  // 之前
+  repo.findAll(new QuerySpec<User>().select(User::getName));
+  // 之后
+  repo.find(Tuple.class, s -> s.select(User::getName));
+  ```
+
 ## [1.3.1] - 2026-07-14
 
 ### 新增

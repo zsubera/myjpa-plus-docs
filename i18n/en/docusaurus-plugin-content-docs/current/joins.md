@@ -141,6 +141,24 @@ INNER JOIN products p ON o.product_id = p.id
 WHERE c.country = 'CN' AND p.category = 'Electronics'
 ```
 
+## Type-Safe Relation Paths (GraphPath, v1.3.12+)
+
+`GraphPath` describes a relation path with method references instead of strings, generates JOINs automatically and validates that each attribute actually belongs to the entity at that level (a wrong entity is a compile error):
+
+```java
+GraphPath<SysRole, String> namePath = GraphPath.of(SysRole.class)
+    .then(SysRole::getRoleMenus, SysRoleMenu.class)  // Set<SysRoleMenu> → element type SysRoleMenu (becomes a JOIN)
+    .then(SysRoleMenu::getName);    // last segment = condition field
+
+s.where(namePath, "Dashboard");     // JOIN role_menus ... WHERE role_menus.name = 'Dashboard'
+s.whereLike(namePath, "%admin%");
+```
+
+- Every segment except the last becomes an INNER JOIN; the **last segment is the condition field** on the deepest joined entity.
+- For collection-valued attributes use the two-arg `then(attr, ElementClass.class)` so the element type is declared and later segments stay type-safe (a single-arg `then` gives `Set<...>` at compile time and cannot be chained further).
+- `thenAll(A::getB, B::getC)` appends multiple levels in one call.
+- `attributePath()`, `segments()`, `rootType()`, `currentType()` inspect the path.
+
 ## Manual API (Legacy)
 
 If you prefer explicit begin/end calls:

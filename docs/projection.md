@@ -8,14 +8,18 @@ title: Projection Queries
 Projection queries let you select specific fields instead of loading entire entities. Use `QuerySpec.select()` to choose fields.
 
 :::info
-Projection queries return `Tuple` or DTO objects (not entities). `MyJpaTemplate.find()` is recommended for type-safe results. `MyJpaRepository.findAll(spec)` also supports projection mode (auto-detected when QuerySpec has `select()`), but returns `List<T>` — manual conversion required.
+Projection queries return `Tuple` or DTO objects (not entities). `QuerySpec.select()` switches the spec into projection mode; projection-mode specs must go through `find(...)` (since 1.3.11 `findAll(...)` rejects them and `asDto()` was removed).
+
+- `MyJpaRepository.find(Class<R> resultType, Consumer<QuerySpec<T>> config)` -> `List<R>` (Tuple, DTO/Record, or the entity class itself)
+- `MyJpaTemplate.find(Class<T> entityClass, QuerySpec<T> spec)` -> `List<Tuple>`
+- `MyJpaTemplate.find(Class<T> entityClass, Class<R> resultType, QuerySpec<T> spec)` -> `List<R>`
 :::
 
 ## Basic Usage
 
 ### Tuple Projection
 
-**方式一（推荐）：通过 `MyJpaTemplate`——类型安全**
+**Option 1 (recommended): via `MyJpaTemplate`**
 ```java
 @Autowired
 private MyJpaTemplate template;
@@ -28,16 +32,14 @@ public List<Tuple> getUserNames() {
 }
 ```
 
-**方式二：通过 `MyJpaRepository`——`QuerySpec` 进入投影模式时自动识别**
+**Option 2: via `MyJpaRepository` — `find(resultType, ...)`, no casting**
 ```java
 public interface UserRepository extends MyJpaRepository<User, Long> {
 }
 
-// 使用处——QuerySpec 带 select() 时 findAll 自动执行投影
-QuerySpec<User> spec = new QuerySpec<User>()
+List<Tuple> results = repository.find(Tuple.class, s -> s
     .select(User::getName, User::getEmail)
-    .eq(User::getStatus, "ACTIVE");
-List<Tuple> results = (List<Tuple>) (List<?>) repository.findAll(spec);
+    .eq(User::getStatus, "ACTIVE"));
 ```
 
 Generated SQL:
@@ -47,26 +49,24 @@ SELECT name, email FROM users WHERE status = 'ACTIVE'
 
 ### DTO Constructor Projection
 
-**方式一（推荐）：通过 `MyJpaTemplate`——类型安全**
+Pass the DTO/Record class as `resultType` — constructor parameters are matched to the selected fields by **name**:
+
+**Option 1 (recommended): via `MyJpaTemplate`**
 ```java
 public record UserSummary(String name, String email) {}
 
 QuerySpec<User> spec = new QuerySpec<User>()
     .select(User::getName, User::getEmail)
-    .asDto(UserSummary.class)
     .eq(User::getStatus, "ACTIVE");
 
-List<UserSummary> results = template.find(User.class, spec);
+List<UserSummary> results = template.find(User.class, UserSummary.class, spec);
 ```
 
-**方式二：通过 `MyJpaRepository`——需自行转换**
+**Option 2: via `MyJpaRepository`**
 ```java
-QuerySpec<User> spec = new QuerySpec<User>()
+List<UserSummary> results = repository.find(UserSummary.class, s -> s
     .select(User::getName, User::getEmail)
-    .asDto(UserSummary.class)
-    .eq(User::getStatus, "ACTIVE");
-
-List<UserSummary> results = (List<UserSummary>) (List<?>) repository.findAll(spec);
+    .eq(User::getStatus, "ACTIVE"));
 ```
 
 Generated SQL:
@@ -264,10 +264,9 @@ public record UserSummary(String name, String email, Integer age) {}
 QuerySpec<User> spec = new QuerySpec<User>()
     .select(User::getAge)     // matched to "age"
     .select(User::getName)    // matched to "name"
-    .select(User::getEmail)   // matched to "email"
-    .asDto(UserSummary.class); // order doesn't matter!
+    .select(User::getEmail);  // matched to "email" — order doesn't matter!
 
-List<UserSummary> results = template.find(User.class, spec);
+List<UserSummary> results = template.find(User.class, UserSummary.class, spec);
 ```
 
 Generated SQL:
@@ -289,22 +288,14 @@ For regular classes, add `-parameters` to javac:
 
 ## Pagination
 
-**方式一（推荐）：通过 `MyJpaTemplate`**
+Projection pagination is provided by `MyJpaTemplate.projectionPage(...)` and returns a `Page<Tuple>`. `MyJpaRepository` has no paged projection method — `findAll(spec, pageable)` rejects projection-mode specs since 1.3.11:
+
 ```java
 QuerySpec<User> spec = new QuerySpec<User>()
     .select(User::getName, User::getEmail)
     .eq(User::getStatus, "ACTIVE");
 
 Page<Tuple> page = template.projectionPage(User.class, spec, PageRequest.of(0, 20));
-```
-
-**方式二：通过 `MyJpaRepository`**
-```java
-QuerySpec<User> spec = new QuerySpec<User>()
-    .select(User::getName, User::getEmail)
-    .eq(User::getStatus, "ACTIVE");
-
-Page<Tuple> page = (Page<Tuple>) (Page<?>) repository.findAll(spec, PageRequest.of(0, 20));
 ```
 
 Generated SQL:
@@ -365,7 +356,6 @@ public class OrderReportService {
             .select(Product::getName)
             .select(Order::getAmount)
             .select(Order::getCreatedAt)
-            .asDto(OrderSummary.class)
             .join(Order::getCustomer, j -> j
                 .eq(Customer::getCountry, "CN"))
             .join(Order::getProduct, j -> j
@@ -374,7 +364,7 @@ public class OrderReportService {
             .between(Order::getCreatedAt, startDate, endDate)
             .orderByDesc(Order::getCreatedAt);
 
-        return template.find(Order.class, spec);
+        return template.find(Order.class, OrderSummary.class, spec);
     }
 }
 ```
