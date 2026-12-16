@@ -113,7 +113,7 @@ and versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **Removed H2 database support** — Tests unified on MySQL
-- **Removed BaseEntity class** — Audit fields via `AuditEntityListener` without base class
+- **Removed BaseEntity class** — Use Spring Data JPA `AuditingEntityListener` instead
 - **Refactored entity field extraction and dialect detection**
 - **Refactored bulk operation template** — Optimized transaction management and memory control
 - **Refactored condition builder interfaces** — Split into 8 sub-interfaces

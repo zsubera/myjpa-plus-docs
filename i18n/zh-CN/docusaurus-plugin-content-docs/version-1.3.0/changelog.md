@@ -72,7 +72,7 @@ title: 更新日志
 
 ### 变更
 - **移除 H2 数据库支持** — 测试统一使用 MySQL
-- **移除 BaseEntity 类** — 审计字段通过 `AuditEntityListener` 自动填充
+- **移除 BaseEntity 类** — 审计字段改用 Spring Data JPA `AuditingEntityListener`
 - **重构实体字段提取和方言检测**
 - **重构批量操作模板** — 优化事务管理和内存控制
 - **重构条件构建器接口** — 拆分为 8 个子接口

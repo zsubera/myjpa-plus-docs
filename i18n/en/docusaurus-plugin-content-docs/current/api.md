@@ -759,16 +759,6 @@ IN clause batching utility. Auto-splits large IN clauses for Oracle compatibilit
 | `notIn(cb, path, values...)` | NOT IN with auto-batching |
 | `notIn(cb, path, collection)` | NOT IN with auto-batching |
 
-## BaseEntity
-
-`@MappedSuperclass` providing common audit fields with JPA lifecycle callbacks.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | `Long` | Auto-generated ID (`@GeneratedValue(IDENTITY)`) |
-| `createdAt` | `Instant` | Creation timestamp (auto-set on persist) |
-| `updatedAt` | `Instant` | Update timestamp (auto-set on persist/update) |
-
 ## QueryCacheManager
 
 Caffeine-based query result cache manager with TTL expiration. Implements `CacheAdapter`.

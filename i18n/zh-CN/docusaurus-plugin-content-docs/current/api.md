@@ -758,16 +758,6 @@ IN 子句批处理工具。自动拆分大型 IN 子句以兼容 Oracle（每批
 | `notIn(cb, path, values...)` | 带自动批处理的 NOT IN |
 | `notIn(cb, path, collection)` | 带自动批处理的 NOT IN |
 
-## BaseEntity
-
-`@MappedSuperclass` 提供通用审计字段和 JPA 生命周期回调。
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `id` | `Long` | 自动生成的 ID（`@GeneratedValue(IDENTITY)`） |
-| `createdAt` | `Instant` | 创建时间戳（persist 时自动设置） |
-| `updatedAt` | `Instant` | 更新时间戳（persist/update 时自动设置） |
-
 ## QueryCacheManager
 
 基于 Caffeine 的查询结果缓存管理器，支持 TTL 过期。实现 `CacheAdapter` 接口。

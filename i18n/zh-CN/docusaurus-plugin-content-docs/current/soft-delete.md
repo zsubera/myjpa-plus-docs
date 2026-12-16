@@ -88,10 +88,9 @@ public class Document {
 ```java
 @Entity
 public class User {
-    @SoftDelete
+    @SoftDelete(deletedTimestampField = "deletedAt")
     private Boolean deleted;
 
-    @SoftDelete(deletedTimestampField = "deletedAt")
     private LocalDateTime deletedAt;
 }
 ```

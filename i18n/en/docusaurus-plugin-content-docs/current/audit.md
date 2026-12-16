@@ -58,7 +58,7 @@ public class AuditConfig {
     @Bean
     public AuditorAware<String> auditorAware() {
         return () -> Optional.ofNullable(
-            SecurityContextHolder.getContext().getAuthentication()?.getName()
+            SecurityContextHolder.getContext().getAuthentication()).map(Authentication::getName)
         );
     }
 }
@@ -78,11 +78,13 @@ public class AuditConfig {
 
 ### Configuration
 
-```yaml
-myjpa-plus:
-  audit:
-    stack-trace-depth: 5  # Call stack depth, range 1-20, default 5
+Set the default stack depth via system property:
+
+```bash
+-Dmyjpa-plus.audit.stack-trace-depth=5
 ```
+
+Or call `AuditUtils.setMaxStackDepth(10)` at runtime.
 
 ### Example
 

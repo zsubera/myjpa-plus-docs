@@ -88,10 +88,9 @@ Automatically set a timestamp when the entity is soft-deleted:
 ```java
 @Entity
 public class User {
-    @SoftDelete
+    @SoftDelete(deletedTimestampField = "deletedAt")
     private Boolean deleted;
 
-    @SoftDelete(deletedTimestampField = "deletedAt")
     private LocalDateTime deletedAt;
 }
 ```

@@ -166,9 +166,8 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - JSON output auto-masking
 
 ### Audit Annotations
-- @CreatedAt, @UpdatedAt, @CreatedBy, @UpdatedBy
-- Automatic field population
-- AuditUserProvider SPI for custom user resolution
+- @CreatedDate, @LastModifiedDate, @CreatedBy, @LastModifiedBy
+- Automatic field population via Spring Data JPA AuditingEntityListener
 
 ### Multi-Entity Manager Support
 - Resolve different EntityManagerFactory by entity type

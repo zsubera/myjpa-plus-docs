@@ -166,9 +166,8 @@ QuerySpec<User> spec = QuerySpec.of(s -> s
 - JSON 输出自动脱敏
 
 ### 审计注解
-- @CreatedAt、@UpdatedAt、@CreatedBy、@UpdatedBy
-- 自动填充字段
-- AuditUserProvider SPI 自定义用户解析
+- @CreatedDate、@LastModifiedDate、@CreatedBy、@LastModifiedBy
+- 通过 Spring Data JPA AuditingEntityListener 自动填充字段
 
 ### 多数据源支持
 - 按实体类型解析不同的 EntityManagerFactory
