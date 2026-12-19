@@ -60,6 +60,8 @@ Prefix: `myjpa-plus`
 | `myjpa-plus.encrypt.fail-on-wiring-error` | `boolean` | `true` | Abort startup when `@Encrypt` lacks `@Convert(converter = EncryptConverter.class)`; `false` logs ERROR only (v1.3.12+) |
 | `myjpa-plus.schema-validation.enabled` | `boolean` | `true` | Startup entity-field vs database-column consistency check for `@Encrypt` fields (nullable, width >= 43); warn only (v1.3.12+) |
 | `myjpa-plus.schema-validation.max-warnings` | `int` | `20` | Maximum number of schema-validation warnings printed (v1.3.12+) |
+| `myjpa-plus.config-validation.enabled` | `boolean` | `true` | Startup check for unknown `myjpa-plus.*` keys: WARN log + nearest-key spelling suggestion; deprecated aliases are reported as deprecated |
+| `myjpa-plus.config-validation.fail-on-unknown` | `boolean` | `false` | When `true`, abort startup on unknown `myjpa-plus.*` keys instead of only warning |
 
 ### Auto-Configuration
 

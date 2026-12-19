@@ -60,6 +60,8 @@ MyJpa-Plus 通过 Spring Boot 的 `application.yml` 或 `application.properties`
 | `myjpa-plus.encrypt.fail-on-wiring-error` | `boolean` | `true` | `@Encrypt` 缺少 `@Convert(converter = EncryptConverter.class)` 时阻止启动；`false` 仅记 ERROR 日志（v1.3.12+） |
 | `myjpa-plus.schema-validation.enabled` | `boolean` | `true` | 启动期实体字段与数据库列一致性校验（`@Encrypt` 列须可空且宽 ≥ 43），仅告警不阻断（v1.3.12+） |
 | `myjpa-plus.schema-validation.max-warnings` | `int` | `20` | 一致性校验最多输出的告警条数（v1.3.12+） |
+| `myjpa-plus.config-validation.enabled` | `boolean` | `true` | 启动期校验未知的 `myjpa-plus.*` 配置键：WARN 日志 + 最近似键拼写建议；历史别名提示已弃用 |
+| `myjpa-plus.config-validation.fail-on-unknown` | `boolean` | `false` | 为 `true` 时发现未知配置键直接阻止启动，否则仅告警 |
 
 ### 自动配置
 
